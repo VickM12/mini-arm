@@ -1,0 +1,58 @@
+# --- OS / Editor ---
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+.vscode/
+.idea/
+
+# Cursor / local agent state
+.cursor/
+agent-transcripts/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Build / packaging
+build/
+dist/
+*.egg-info/
+
+# --- Arduino / embedded ---
+# Arduino IDE build artifacts
+*.elf
+*.hex
+*.bin
+*.map
+*.d
+*.o
+*.a
+*.lst
+
+# Sketch build cache (varies by OS/IDE)
+**/.arduino*/
+**/arduino_build_*/
+**/arduino_cache_*/
+
+# --- Logs ---
+*.log
+
+# --- Secrets (just in case) ---
+.env
+.env.*
