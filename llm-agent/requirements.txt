@@ -2,3 +2,4 @@ openai
 pyserial
 sounddevice
 soundfile
+numpy

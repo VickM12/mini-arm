@@ -42,11 +42,13 @@ python agent.py --port COM3 --voice
 ```
 
 Usage:
-- Press **Enter** at the prompt to record ~4 seconds, then it will transcribe and run the command.
+- Press **Enter** once to **start** recording.
+- Press **Enter** again to **stop** early (recommended).
+- If you don't press Enter again, it stops automatically after `--voice-seconds`.
 - Or type text commands normally.
 
 Optional flags:
-- `--voice-seconds 6` (record longer)
+- `--voice-seconds 12` (max recording length)
 - `--voice-device <index>` (pick a specific microphone device)
 
 ### Notes

@@ -1,10 +1,13 @@
 import argparse
 import json
 import os
+import select
+import sys
 import tempfile
 import time
 from typing import Any, Dict, Optional
 
+import numpy as np  # type: ignore
 import serial  # type: ignore
 import sounddevice as sd  # type: ignore
 import soundfile as sf  # type: ignore
@@ -146,25 +149,76 @@ def extract_response_text(resp: Any) -> str:
 
     return ""
 
-def record_wav(
+def record_wav_until_stop(
     *,
-    seconds: float,
+    max_seconds: float,
     samplerate: int = 16000,
     channels: int = 1,
     device: Optional[int] = None,
 ) -> str:
     """
-    Records from the default microphone and returns a path to a WAV file.
+    Records from the microphone until either:
+    - the user presses Enter again (stop early), or
+    - max_seconds elapses
+
+    Note: On Windows terminals, holding Enter does NOT repeatedly signal stop;
+    press Enter once to start, then press Enter again to stop.
     """
-    frames = int(seconds * samplerate)
-    audio = sd.rec(
-        frames,
+    chunks: list[np.ndarray] = []
+    stop = False
+
+    def callback(indata, frames, t, status):  # noqa: ANN001
+        if stop:
+            raise sd.CallbackStop()
+        chunks.append(indata.copy())
+
+    print("[voice] Recording... press Enter again to STOP (or wait for max time).")
+
+    def stdin_enter_pressed() -> bool:
+        # Windows: non-blocking console key read.
+        if os.name == "nt":
+            try:
+                import msvcrt  # type: ignore
+            except Exception:
+                return False
+            pressed = False
+            while msvcrt.kbhit():
+                ch = msvcrt.getwch()
+                if ch in ("\r", "\n"):
+                    pressed = True
+            return pressed
+
+        # POSIX: non-blocking stdin read.
+        r, _, _ = select.select([sys.stdin], [], [], 0)
+        if not r:
+            return False
+        try:
+            line = sys.stdin.readline()
+        except Exception:
+            return False
+        return True if line else False
+
+    with sd.InputStream(
         samplerate=samplerate,
         channels=channels,
         dtype="int16",
         device=device,
-    )
-    sd.wait()
+        callback=callback,
+    ):
+        deadline = time.time() + max_seconds
+        while time.time() < deadline:
+            if stdin_enter_pressed():
+                stop = True
+                break
+            time.sleep(0.02)
+
+    if not chunks:
+        tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".wav")
+        tmp.close()
+        sf.write(tmp.name, np.zeros((1, channels), dtype="int16"), samplerate, subtype="PCM_16")
+        return tmp.name
+
+    audio = np.concatenate(chunks, axis=0)
     tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".wav")
     tmp.close()
     sf.write(tmp.name, audio, samplerate, subtype="PCM_16")
@@ -194,13 +248,13 @@ def main() -> int:
     parser.add_argument(
         "--voice",
         action="store_true",
-        help="Enable push-to-talk voice input (press Enter to record).",
+        help="Enable voice input (press Enter to start recording; press Enter again to stop early).",
     )
     parser.add_argument(
         "--voice-seconds",
         type=float,
-        default=4.0,
-        help="Recording duration for each voice command (seconds).",
+        default=12.0,
+        help="Maximum recording duration for each voice command (seconds).",
     )
     parser.add_argument(
         "--voice-device",
@@ -226,7 +280,8 @@ def main() -> int:
                 print(f"[arduino] {line}")
         if args.voice:
             print(
-                "Ready (voice mode). Press Enter to record, or type a command. Ctrl+C to exit."
+                "Ready (voice mode). Press Enter to START recording, then Enter again to STOP early, "
+                "or type text commands. Ctrl+C to exit."
             )
         else:
             print("Ready. Type a request (e.g. 'wave') or N/S/W/P. Ctrl+C to exit.")
@@ -237,7 +292,7 @@ def main() -> int:
         while True:
             try:
                 if args.voice:
-                    prompt = "> (Enter=record) "
+                    prompt = "> (Enter=start voice) "
                 else:
                     prompt = "> "
                 user_text = input(prompt).strip()
@@ -246,8 +301,8 @@ def main() -> int:
                 return 0
 
             if args.voice and not user_text:
-                wav_path = record_wav(
-                    seconds=args.voice_seconds,
+                wav_path = record_wav_until_stop(
+                    max_seconds=args.voice_seconds,
                     device=args.voice_device,
                 )
                 try:
